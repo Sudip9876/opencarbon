@@ -1,0 +1,3 @@
+product,batch_tiles,electricity_kwh,transport_tkm,synthetic
+Conventional flooring tile,10000,21000,22000,true
+Waste-derived composite tile,10000,16000,18000,true

@@ -1,0 +1,13 @@
+month,electricity_kwh,diesel_l,lpg_kg,synthetic
+Jan,142000,4200,720,true
+Feb,138000,3900,690,true
+Mar,151000,4400,740,true
+Apr,149000,4100,710,true
+May,157000,4500,760,true
+Jun,161000,4700,780,true
+Jul,164000,4800,800,true
+Aug,158000,4600,770,true
+Sep,153000,4300,750,true
+Oct,147000,4200,730,true
+Nov,143000,4000,700,true
+Dec,155000,4500,760,true

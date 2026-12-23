@@ -1,0 +1,167 @@
+from pathlib import Path
+import sys
+from datetime import date
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.carbon_calculator import FACTORS
+from src.product_footprint import product_footprint
+from src.waste_accounting import calculate_waste
+
+st.set_page_config(page_title="OpenCarbon", page_icon="🌿", layout="wide")
+st.markdown("""<style>
+.stApp{background:#f5f7f2}.block-container{max-width:1440px;padding-top:1.5rem;padding-bottom:2.5rem}
+.hero{padding:clamp(20px,3vw,34px);border-radius:18px;background:linear-gradient(120deg,#153e35,#26735a);color:white;margin-bottom:18px;overflow-wrap:anywhere}
+.hero h1{font-size:clamp(25px,3vw,38px);line-height:1.13;margin:8px 0 0}.hero p{font-size:clamp(14px,1.5vw,16px);line-height:1.5;color:#d5e9dc;margin:8px 0 0}
+[data-testid="stMetric"]{background:white;padding:clamp(10px,1.5vw,16px);border-radius:14px;border:1px solid #e2e9df;min-width:0}
+[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,30px);overflow-wrap:anywhere}
+[data-testid="stPlotlyChart"]{background:white;border-radius:14px;padding:8px;border:1px solid #e2e9df}
+@media(max-width:760px){[data-testid="stHorizontalBlock"]{gap:.65rem}.hero{padding:20px}}
+</style>""", unsafe_allow_html=True)
+
+months = pd.date_range("2025-01-01", periods=12, freq="MS")
+activity = pd.DataFrame({
+    "month": months.strftime("%b"), "electricity_kwh": [142000,138000,151000,149000,157000,161000,164000,158000,153000,147000,143000,155000],
+    "diesel_l": [4200,3900,4400,4100,4500,4700,4800,4600,4300,4200,4000,4500],
+    "lpg_kg": [720,690,740,710,760,780,800,770,750,730,700,760],
+})
+business_profiles = {
+    "TileWorks Manufacturing": {"electricity": 1.0, "diesel": 1.0, "lpg": 1.0, "scope3": 186400, "waste": 1.0},
+    "GreenLeaf Foods": {"electricity": .62, "diesel": .42, "lpg": 2.0, "scope3": 112000, "waste": .72},
+    "SwiftRoute Logistics": {"electricity": .18, "diesel": 3.2, "lpg": .08, "scope3": 245000, "waste": .12},
+}
+st.sidebar.markdown("# 🌿 OpenCarbon")
+st.sidebar.caption("Carbon accounting & circular economy intelligence")
+business = st.sidebar.selectbox("Demo business", list(business_profiles))
+profile = business_profiles[business]
+activity["electricity_kwh"] = (activity["electricity_kwh"] * profile["electricity"]).round().astype(int)
+activity["diesel_l"] = (activity["diesel_l"] * profile["diesel"]).round().astype(int)
+activity["lpg_kg"] = (activity["lpg_kg"] * profile["lpg"]).round().astype(int)
+page = st.sidebar.radio("Navigate", ["Overview", "Corporate Carbon Footprint", "Scope 1", "Scope 2", "Scope 3", "Waste & Circular Economy", "Product Carbon Footprint", "Decarbonisation Scenarios", "Reports & Methodology"])
+st.sidebar.divider()
+st.sidebar.warning("DEMO DATA · synthetic company and provisional factors")
+
+scope1_fuel = (activity.diesel_l.sum()*FACTORS["Diesel"].value + activity.lpg_kg.sum()*FACTORS["LPG"].value)
+scope2 = activity.electricity_kwh.sum()*FACTORS["Electricity"].value
+scope3 = profile["scope3"]
+total_kg = scope1_fuel + scope2 + scope3
+
+def hero(kicker, title, description):
+    st.markdown(f'<div class="hero"><div style="letter-spacing:.14em;font-weight:700;font-size:11px">{kicker}</div><h1>{title}</h1><p>{description}</p></div>', unsafe_allow_html=True)
+
+if page == "Overview":
+    hero("OPEN CARBON · INDIA DEMO", "Measure what matters. Make circularity visible.", "A transparent carbon and circular economy workspace for manufacturing teams.")
+    st.caption(f"DEMO DATA · Fictional business: {business} · Reporting period: FY 2025 · change business from the sidebar")
+    a,b,c,d=st.columns(4)
+    a.metric("Inventory emissions", f"{total_kg/1000:,.1f} tCO₂e", "Scopes 1–3 selected")
+    b.metric("Scope 1", f"{scope1_fuel/1000:,.1f} tCO₂e")
+    c.metric("Scope 2", f"{scope2/1000:,.1f} tCO₂e")
+    d.metric("Scope 3 selected", f"{scope3/1000:,.1f} tCO₂e")
+    left,right=st.columns([1.15,.85])
+    with left:
+        st.subheader("Where emissions sit")
+        s=pd.DataFrame({"Scope":["Scope 1","Scope 2","Scope 3 · selected"],"tCO₂e":[scope1_fuel/1000,scope2/1000,scope3/1000]})
+        st.plotly_chart(px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_sequence=["#285c46","#83b88c","#c9a565"],template="simple_white"),use_container_width=True)
+    with right:
+        st.subheader("Circularity snapshot")
+        st.metric("Waste routed to recovery", "68%", "synthetic treatment records")
+        st.progress(.68)
+        st.caption("Diversion indicator is separate from inventory emissions. No avoided emissions are subtracted.")
+    st.subheader("Product comparison · cradle to gate")
+    st.info("The demo models equivalent 30 × 30 cm tiles with assumed equal service life. Adjust assumptions in Product Carbon Footprint.")
+elif page in ("Corporate Carbon Footprint","Scope 1","Scope 2","Scope 3"):
+    hero("INVENTORY WORKSPACE", page, "Enter annual activity or upload a CSV. The example values are synthetic and factors are provisional.")
+    uploaded=st.file_uploader("Upload activity CSV",type="csv")
+    if uploaded:
+        try:
+            imported=pd.read_csv(uploaded); st.dataframe(imported,use_container_width=True)
+            st.success("CSV loaded. Expected fields depend on module; validate units before using results.")
+        except Exception as e: st.error(f"Could not read CSV: {e}")
+    if page in ("Corporate Carbon Footprint","Scope 1"):
+        st.subheader("Scope 1 · direct fuel combustion")
+        x,y,z=st.columns(3)
+        diesel=x.number_input("Diesel (litres/year)",min_value=0,value=int(activity.diesel_l.sum()),step=100)
+        petrol=y.number_input("Petrol (litres/year)",min_value=0,value=0,step=100)
+        lpg=z.number_input("LPG (kg/year)",min_value=0,value=int(activity.lpg_kg.sum()),step=50)
+        calc=(diesel*FACTORS["Diesel"].value+petrol*FACTORS["Petrol"].value+lpg*FACTORS["LPG"].value)/1000
+        st.metric("Scope 1 emissions",f"{calc:,.2f} tCO₂e")
+    if page in ("Corporate Carbon Footprint","Scope 2"):
+        st.subheader("Scope 2 · purchased electricity")
+        x,y=st.columns(2); region=x.selectbox("Grid factor geography",["India · national demo factor","Custom factor"])
+        factor=y.number_input("kg CO₂e/kWh",min_value=0.0,value=FACTORS["Electricity"].value,step=.01,format="%.3f")
+        kwh=st.number_input("Electricity (kWh/year)",min_value=0,value=int(activity.electricity_kwh.sum()),step=1000)
+        st.metric("Location-based Scope 2",f"{kwh*factor/1000:,.2f} tCO₂e")
+        st.caption("Market-based results are not calculated. Factor is provisional, not a verified CEA factor.")
+    if page in ("Corporate Carbon Footprint","Scope 3"):
+        st.subheader("Scope 3 · selected categories")
+        entries=[("Purchased goods · category 1",120000,"kg CO₂e"),("Upstream transport · category 4",18000,"kg CO₂e"),("Business travel · category 6",5600,"kg CO₂e"),("Employee commuting · category 7",24000,"kg CO₂e"),("Downstream transport · category 9",13000,"kg CO₂e"),("End of life · category 12",5900,"kg CO₂e")]
+        df=pd.DataFrame(entries,columns=["Category","Emissions","Unit"]); st.dataframe(df,use_container_width=True,hide_index=True)
+        st.caption("Categories shown are selected prototype inputs. Unimplemented categories are excluded, not treated as zero.")
+    st.subheader("Monthly activity profile")
+    # Separate native units into aligned panels so litres/kg are not flattened by kWh scale.
+    monthly_long=activity.melt(id_vars="month",var_name="Activity",value_name="Quantity")
+    monthly_long["Unit"] = monthly_long["Activity"].map({"electricity_kwh":"kWh","diesel_l":"litres","lpg_kg":"kg"})
+    monthly_long["Activity"] = monthly_long["Activity"].map({"electricity_kwh":"Electricity","diesel_l":"Diesel","lpg_kg":"LPG"})
+    monthly_fig=px.line(monthly_long,x="month",y="Quantity",facet_row="Activity",markers=True,template="simple_white",labels={"Quantity":"Activity amount","month":"Month"},height=600)
+    monthly_fig.update_yaxes(matches=None,showticklabels=True,title_text="")
+    monthly_fig.update_layout(margin=dict(l=15,r=15,t=15,b=15),showlegend=False)
+    st.plotly_chart(monthly_fig,use_container_width=True)
+elif page == "Waste & Circular Economy":
+    hero("MATERIAL FLOWS", "Waste & circular economy", "Track treatment pathways and keep treatment emissions distinct from avoided virgin production.")
+    default=pd.DataFrame([{"material":"Organic","pathway":"Composting","tonnes":18},{"material":"Paper & cardboard","pathway":"Recycling","tonnes":12},{"material":"Plastic","pathway":"Recycling","tonnes":9},{"material":"Metals","pathway":"Recycling","tonnes":4},{"material":"C&D waste","pathway":"Landfill","tonnes":8},{"material":"Other MSW","pathway":"Landfill","tonnes":11}])
+    edited=st.data_editor(default,num_rows="dynamic",use_container_width=True, column_config={"material":st.column_config.SelectboxColumn(options=list(__import__('src.waste_accounting',fromlist=['WASTE_FACTORS']).WASTE_FACTORS)),"pathway":st.column_config.SelectboxColumn(options=["Landfill","Recycling","Composting","Incineration"]),"tonnes":st.column_config.NumberColumn(min_value=0)})
+    try:
+        rows=calculate_waste(edited.to_dict("records")); out=pd.DataFrame(rows); total=out.tonnes.sum(); rec=out.loc[out.pathway=="Recycling","tonnes"].sum(); landfill=out.loc[out.pathway=="Landfill","tonnes"].sum()
+        a,b,c=st.columns(3); a.metric("Waste generated",f"{total:.1f} t"); b.metric("Recycling rate",f"{rec/total:.0%}" if total else "—"); c.metric("Landfill diversion",f"{1-landfill/total:.0%}" if total else "—")
+        st.metric("Treatment emissions",f"{out.emissions_t.sum():.2f} tCO₂e")
+        col1,col2=st.columns(2); col1.plotly_chart(px.pie(out,names="material",values="tonnes",hole=.55,template="simple_white",title="Waste composition"),use_container_width=True); col2.plotly_chart(px.bar(out,x="pathway",y="tonnes",color="pathway",template="simple_white",title="Treatment distribution"),use_container_width=True)
+        st.caption("Illustrative treatment factors. Treatment emissions are shown independently; no avoided emissions are deducted from the inventory.")
+    except Exception as e: st.error(str(e))
+elif page == "Product Carbon Footprint":
+    hero("CRADLE TO GATE", "Compare two tiles, on equal terms", "Equivalent 30 × 30 cm functional unit · equal performance and service life assumed for this demonstration.")
+    with st.expander("Edit demonstration assumptions",expanded=True):
+        c1,c2=st.columns(2)
+        batch=c1.number_input("Tiles per batch",min_value=1,value=10000,step=500)
+        recycled=c2.slider("Recycled polymer content in composite (%)",0,100,65)
+    conventional=product_footprint({"Clay body":(18000,0.72),"Glaze":(1200,1.6)},21000,FACTORS["Electricity"].value,15000,22000,.12,batch)
+    composite=product_footprint({"Recycled polymer · cut-off allocation":(7000,.35*(1-recycled/100)+.12),"Mineral filler":(11000,.42),"Binder":(2200,1.8)},16000,FACTORS["Electricity"].value,10000,18000,.12,batch)
+    a,b=st.columns(2); a.metric("Conventional · kg CO₂e/tile",f"{conventional['kg_per_tile']:.2f}"); b.metric("Waste-derived · kg CO₂e/tile",f"{composite['kg_per_tile']:.2f}")
+    difference=(conventional["kg_per_tile"]-composite["kg_per_tile"])/conventional["kg_per_tile"]*100
+    st.metric("Difference in this model",f"{difference:+.1f}%",help="Positive means the composite estimate is lower. Not a verified product claim.")
+    parts=pd.DataFrame([{"Product":"Conventional","Stage":"Materials","kg CO₂e":sum(conventional["materials"].values())},{"Product":"Conventional","Stage":"Manufacturing","kg CO₂e":conventional["manufacturing_kg"]},{"Product":"Conventional","Stage":"Transport","kg CO₂e":conventional["transport_kg"]},{"Product":"Waste-derived","Stage":"Materials","kg CO₂e":sum(composite["materials"].values())},{"Product":"Waste-derived","Stage":"Manufacturing","kg CO₂e":composite["manufacturing_kg"]},{"Product":"Waste-derived","Stage":"Transport","kg CO₂e":composite["transport_kg"]}])
+    st.plotly_chart(px.bar(parts,x="Product",y="kg CO₂e",color="Stage",barmode="stack",template="simple_white"),use_container_width=True)
+    st.caption("All material factors are illustrative. Recycled polymer uses a provisional cut-off style allocation and retains collection/reprocessing burden. Cradle-to-gate boundary excludes use and end of life.")
+elif page == "Decarbonisation Scenarios":
+    hero("WHAT-IF MODELLING", "Model a lower carbon operating year", "Change activity inputs and see inventory emissions move. Avoided-emissions claims remain outside this inventory.")
+    elec=st.slider("Electricity reduction (%)",0,60,20); diesel=st.slider("Diesel reduction (%)",0,60,15); virgin=st.slider("Purchased goods reduction (%)",0,60,25)
+    baseline={"Scope 1":scope1_fuel/1000,"Scope 2":scope2/1000,"Scope 3 selected":scope3/1000}
+    improved={"Scope 1":baseline["Scope 1"]*(1-diesel/100),"Scope 2":baseline["Scope 2"]*(1-elec/100),"Scope 3 selected":baseline["Scope 3 selected"]*(1-virgin/100)}
+    comp=pd.DataFrame([{"Scenario":name,"Scope":scope,"tCO₂e":val} for name,values in [("Baseline",baseline),("Improved",improved)] for scope,val in values.items()])
+    saved=sum(baseline.values())-sum(improved.values()); x,y=st.columns(2); x.metric("Baseline",f"{sum(baseline.values()):,.1f} tCO₂e"); y.metric("Improved",f"{sum(improved.values()):,.1f} tCO₂e",f"−{saved:,.1f} tCO₂e · {saved/sum(baseline.values()):.1%}")
+    st.plotly_chart(px.bar(comp,x="Scenario",y="tCO₂e",color="Scope",barmode="stack",template="simple_white"),use_container_width=True)
+    st.caption("Scenario reductions are user-set assumptions, not forecasts or verified reductions. Waste recovery benefit is not netted against inventory.")
+else:
+    hero("TRANSPARENT BY DESIGN", "Reports & methodology", "Export the demo activity and a concise carbon report; review every factor and boundary before real-world use.")
+    st.subheader("Factor register · provisional demonstration values")
+    st.dataframe(pd.DataFrame([{"ID":f.factor_id,"Activity":f.activity,"Factor":f.value,"Unit":f.unit,"Geography":f.geography,"Year":f.year,"Status":f.status,"Source":f.source} for f in FACTORS.values()]),use_container_width=True,hide_index=True)
+    st.markdown("**Boundary:** one fictional manufacturing facility, operational control assumption, FY 2025. Scope 1 fuel combustion; location-based Scope 2 electricity; selected Scope 3 categories only. Biogenic emissions, refrigerants, process emissions and unimplemented Scope 3 categories are excluded.")
+    st.markdown("**Method:** activity data × emission factor, calculated in kg CO₂e then converted to tCO₂e. GWP basis and factor versions need verification before formal reporting. The factor values are provisional illustrations and are not claimed as official CEA or government values.")
+    st.markdown("**Data quality:** all activity data are synthetic. Waste and product factors are illustrative. Product comparison assumes equivalent performance and service life; no comparative claim is substantiated.")
+    csv=activity.to_csv(index=False).encode(); st.download_button("Download sample activity CSV",csv,"opencarbon_demo_activity.csv","text/csv")
+    report=pd.DataFrame([{"Scope":"Scope 1","tCO2e":scope1_fuel/1000},{"Scope":"Scope 2","tCO2e":scope2/1000},{"Scope":"Scope 3 selected","tCO2e":scope3/1000},{"Scope":"Total selected inventory","tCO2e":total_kg/1000}])
+    st.download_button("Download sample carbon report (CSV)",report.to_csv(index=False).encode(),"opencarbon_sample_report.csv","text/csv")
+    try:
+        from reportlab.lib.pagesizes import letter
+        from reportlab.pdfgen import canvas
+        import io
+        buf=io.BytesIO(); pdf=canvas.Canvas(buf,pagesize=letter); pdf.setTitle("OpenCarbon Sample Carbon Report")
+        pdf.setFont("Helvetica-Bold",20); pdf.drawString(48,740,"OpenCarbon | Sample carbon report")
+        pdf.setFont("Helvetica",10); lines=["Fictional flooring tile manufacturer · India · FY 2025","DEMO DATA — synthetic activity and provisional illustrative factors","Boundary: one facility; selected Scope 1, location-based Scope 2, selected Scope 3.","",f"Total selected inventory: {total_kg/1000:,.2f} tCO2e",f"Scope 1: {scope1_fuel/1000:,.2f} tCO2e",f"Scope 2: {scope2/1000:,.2f} tCO2e",f"Scope 3 selected: {scope3/1000:,.2f} tCO2e","","Method: activity data × factor; kg CO2e converted to tonnes.","Factor values are provisional and require source/year/GWP verification.","Exclusions: other Scope 3 categories, refrigerants and process emissions.","This demonstration report is not suitable for external disclosure."]
+        yy=705
+        for line in lines:
+            pdf.drawString(48,yy,line); yy-=22
+        pdf.save(); st.download_button("Download sample carbon report (PDF)",buf.getvalue(),"opencarbon_sample_report.pdf","application/pdf")
+    except ImportError: st.info("Install reportlab to enable the PDF report download.")

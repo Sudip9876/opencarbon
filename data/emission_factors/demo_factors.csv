@@ -1,0 +1,5 @@
+factor_id,activity,factor,unit,geography,reference_year,status,source
+OC-F-001,Diesel,2.68,kg CO2e/litre,India illustrative,Provisional,PROVISIONAL,Illustrative assumption; replace with verified source
+OC-F-002,Petrol,2.31,kg CO2e/litre,India illustrative,Provisional,PROVISIONAL,Illustrative assumption; replace with verified source
+OC-F-003,LPG,1.51,kg CO2e/kg,India illustrative,Provisional,PROVISIONAL,Illustrative assumption; replace with verified source
+OC-F-004,Electricity,0.716,kg CO2e/kWh,India illustrative,Provisional,PROVISIONAL,Illustrative assumption; not a verified CEA factor
