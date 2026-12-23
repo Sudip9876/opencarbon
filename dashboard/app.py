@@ -13,6 +13,13 @@ from src.carbon_calculator import FACTORS
 from src.product_footprint import product_footprint
 from src.waste_accounting import calculate_waste
 
+CHART_COLORS = ["#176B55", "#D39A35", "#52769A", "#8A6A91", "#87994A"]
+SCOPE_COLORS = {"Scope 1": CHART_COLORS[0], "Scope 2": CHART_COLORS[1], "Scope 3 · selected": CHART_COLORS[2]}
+STAGE_COLORS = {"Materials": CHART_COLORS[0], "Manufacturing": CHART_COLORS[1], "Transport": CHART_COLORS[2]}
+WASTE_PATH_COLORS = {"Recycling": CHART_COLORS[0], "Composting": CHART_COLORS[1], "Landfill": "#68747D", "Incineration": "#A94C43"}
+px.defaults.template = "plotly_white"
+px.defaults.color_discrete_sequence = CHART_COLORS
+
 st.set_page_config(page_title="OpenCarbon", page_icon="🌿", layout="wide")
 st.markdown("""<style>
 .stApp{background:#f5f7f2}.block-container{max-width:1440px;padding-top:1.5rem;padding-bottom:2.5rem}
@@ -66,7 +73,7 @@ if page == "Overview":
     with left:
         st.subheader("Where emissions sit")
         s=pd.DataFrame({"Scope":["Scope 1","Scope 2","Scope 3 · selected"],"tCO₂e":[scope1_fuel/1000,scope2/1000,scope3/1000]})
-        st.plotly_chart(px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_sequence=["#285c46","#83b88c","#c9a565"],template="simple_white"),use_container_width=True)
+        st.plotly_chart(px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,template="plotly_white"),use_container_width=True)
     with right:
         st.subheader("Circularity snapshot")
         st.metric("Waste routed to recovery", "68%", "synthetic treatment records")
@@ -113,7 +120,7 @@ elif page in ("Corporate Carbon Footprint","Scope 1","Scope 2","Scope 3"):
     ], start=1):
         monthly_fig.add_trace(
             go.Scatter(x=activity["month"], y=activity[column], mode="lines+markers",
-                       line=dict(color=color, width=3), marker=dict(size=7),
+                       line=dict(color=CHART_COLORS[row - 1], width=3), marker=dict(size=7, color=CHART_COLORS[row - 1]),
                        hovertemplate="%{x}: %{y:,.0f}<extra></extra>"),
             row=row, col=1,
         )
@@ -135,7 +142,7 @@ elif page == "Waste & Circular Economy":
         rows=calculate_waste(edited.to_dict("records")); out=pd.DataFrame(rows); total=out.tonnes.sum(); rec=out.loc[out.pathway=="Recycling","tonnes"].sum(); landfill=out.loc[out.pathway=="Landfill","tonnes"].sum()
         a,b,c=st.columns(3); a.metric("Waste generated",f"{total:.1f} t"); b.metric("Recycling rate",f"{rec/total:.0%}" if total else "—"); c.metric("Landfill diversion",f"{1-landfill/total:.0%}" if total else "—")
         st.metric("Treatment emissions",f"{out.emissions_t.sum():.2f} tCO₂e")
-        col1,col2=st.columns(2); col1.plotly_chart(px.pie(out,names="material",values="tonnes",hole=.55,template="simple_white",title="Waste composition"),use_container_width=True); col2.plotly_chart(px.bar(out,x="pathway",y="tonnes",color="pathway",template="simple_white",title="Treatment distribution"),use_container_width=True)
+        col1,col2=st.columns(2); col1.plotly_chart(px.pie(out,names="material",values="tonnes",hole=.55,template="plotly_white",title="Waste composition",color_discrete_sequence=CHART_COLORS),use_container_width=True); col2.plotly_chart(px.bar(out,x="pathway",y="tonnes",color="pathway",color_discrete_map=WASTE_PATH_COLORS,template="plotly_white",title="Treatment distribution"),use_container_width=True)
         st.caption("Illustrative treatment factors. Treatment emissions are shown independently; no avoided emissions are deducted from the inventory.")
     except Exception as e: st.error(str(e))
 elif page == "Product Carbon Footprint":
@@ -150,7 +157,7 @@ elif page == "Product Carbon Footprint":
     difference=(conventional["kg_per_tile"]-composite["kg_per_tile"])/conventional["kg_per_tile"]*100
     st.metric("Difference in this model",f"{difference:+.1f}%",help="Positive means the composite estimate is lower. Not a verified product claim.")
     parts=pd.DataFrame([{"Product":"Conventional","Stage":"Materials","kg CO₂e":sum(conventional["materials"].values())},{"Product":"Conventional","Stage":"Manufacturing","kg CO₂e":conventional["manufacturing_kg"]},{"Product":"Conventional","Stage":"Transport","kg CO₂e":conventional["transport_kg"]},{"Product":"Waste-derived","Stage":"Materials","kg CO₂e":sum(composite["materials"].values())},{"Product":"Waste-derived","Stage":"Manufacturing","kg CO₂e":composite["manufacturing_kg"]},{"Product":"Waste-derived","Stage":"Transport","kg CO₂e":composite["transport_kg"]}])
-    st.plotly_chart(px.bar(parts,x="Product",y="kg CO₂e",color="Stage",barmode="stack",template="simple_white"),use_container_width=True)
+    st.plotly_chart(px.bar(parts,x="Product",y="kg CO₂e",color="Stage",color_discrete_map=STAGE_COLORS,barmode="stack",template="plotly_white"),use_container_width=True)
     st.caption("All material factors are illustrative. Recycled polymer uses a provisional cut-off style allocation and retains collection/reprocessing burden. Cradle-to-gate boundary excludes use and end of life.")
 elif page == "Decarbonisation Scenarios":
     hero("WHAT-IF MODELLING", "Model a lower carbon operating year", "Change activity inputs and see inventory emissions move. Avoided-emissions claims remain outside this inventory.")
@@ -159,7 +166,7 @@ elif page == "Decarbonisation Scenarios":
     improved={"Scope 1":baseline["Scope 1"]*(1-diesel/100),"Scope 2":baseline["Scope 2"]*(1-elec/100),"Scope 3 selected":baseline["Scope 3 selected"]*(1-virgin/100)}
     comp=pd.DataFrame([{"Scenario":name,"Scope":scope,"tCO₂e":val} for name,values in [("Baseline",baseline),("Improved",improved)] for scope,val in values.items()])
     saved=sum(baseline.values())-sum(improved.values()); x,y=st.columns(2); x.metric("Baseline",f"{sum(baseline.values()):,.1f} tCO₂e"); y.metric("Improved",f"{sum(improved.values()):,.1f} tCO₂e",f"−{saved:,.1f} tCO₂e · {saved/sum(baseline.values()):.1%}")
-    st.plotly_chart(px.bar(comp,x="Scenario",y="tCO₂e",color="Scope",barmode="stack",template="simple_white"),use_container_width=True)
+    st.plotly_chart(px.bar(comp,x="Scenario",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,barmode="stack",template="plotly_white"),use_container_width=True)
     st.caption("Scenario reductions are user-set assumptions, not forecasts or verified reductions. Waste recovery benefit is not netted against inventory.")
 else:
     hero("TRANSPARENT BY DESIGN", "Reports & methodology", "Export the demo activity and a concise carbon report; review every factor and boundary before real-world use.")
