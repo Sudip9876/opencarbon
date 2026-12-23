@@ -22,12 +22,13 @@ px.defaults.color_discrete_sequence = CHART_COLORS
 
 st.set_page_config(page_title="OpenCarbon", page_icon="🌿", layout="wide")
 st.markdown("""<style>
-.stApp{background:#f5f7f2}.block-container{max-width:1440px;padding-top:1.5rem;padding-bottom:2.5rem}
+.stApp{background:#f5f7f2;color:#24352d}.block-container{max-width:1440px;padding-top:1.5rem;padding-bottom:2.5rem}
 .hero{padding:clamp(20px,3vw,34px);border-radius:18px;background:linear-gradient(120deg,#153e35,#26735a);color:white;margin-bottom:18px;overflow-wrap:anywhere}
 .hero h1{font-size:clamp(25px,3vw,38px);line-height:1.13;margin:8px 0 0}.hero p{font-size:clamp(14px,1.5vw,16px);line-height:1.5;color:#d5e9dc;margin:8px 0 0}
 [data-testid="stMetric"]{background:white;padding:clamp(10px,1.5vw,16px);border-radius:14px;border:1px solid #e2e9df;min-width:0}
-[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,30px);overflow-wrap:anywhere}
-[data-testid="stPlotlyChart"]{background:white;border-radius:14px;padding:8px;border:1px solid #e2e9df}
+[data-testid="stMetricValue"]{font-size:clamp(20px,2vw,30px);overflow-wrap:anywhere;color:#24352d}
+[data-testid="stMetricLabel"],[data-testid="stMetricDelta"]{color:#52665a}
+[data-testid="stPlotlyChart"]{background:#fff;border-radius:14px;padding:8px;border:1px solid #e2e9df;color:#24352d}
 @media(max-width:760px){[data-testid="stHorizontalBlock"]{gap:.65rem}.hero{padding:20px}}
 </style>""", unsafe_allow_html=True)
 
@@ -73,7 +74,7 @@ if page == "Overview":
     with left:
         st.subheader("Where emissions sit")
         s=pd.DataFrame({"Scope":["Scope 1","Scope 2","Scope 3 · selected"],"tCO₂e":[scope1_fuel/1000,scope2/1000,scope3/1000]})
-        st.plotly_chart(px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,template="plotly_white"),use_container_width=True)
+        st.plotly_chart(px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,template="plotly_white"),use_container_width=True,theme=None)
     with right:
         st.subheader("Circularity snapshot")
         st.metric("Waste routed to recovery", "68%", "synthetic treatment records")
@@ -133,7 +134,7 @@ elif page in ("Corporate Carbon Footprint","Scope 1","Scope 2","Scope 3"):
     monthly_fig.update_annotations(font_size=13, font_color="#26342d", x=0.01, xanchor="left")
     monthly_fig.update_yaxes(showgrid=True, gridcolor="#e8eee9", zeroline=False, title_text="")
     monthly_fig.update_xaxes(showgrid=False, title_text="")
-    st.plotly_chart(monthly_fig,use_container_width=True)
+    st.plotly_chart(monthly_fig,use_container_width=True,theme=None)
 elif page == "Waste & Circular Economy":
     hero("MATERIAL FLOWS", "Waste & circular economy", "Track treatment pathways and keep treatment emissions distinct from avoided virgin production.")
     default=pd.DataFrame([{"material":"Organic","pathway":"Composting","tonnes":18},{"material":"Paper & cardboard","pathway":"Recycling","tonnes":12},{"material":"Plastic","pathway":"Recycling","tonnes":9},{"material":"Metals","pathway":"Recycling","tonnes":4},{"material":"C&D waste","pathway":"Landfill","tonnes":8},{"material":"Other MSW","pathway":"Landfill","tonnes":11}])
@@ -142,7 +143,7 @@ elif page == "Waste & Circular Economy":
         rows=calculate_waste(edited.to_dict("records")); out=pd.DataFrame(rows); total=out.tonnes.sum(); rec=out.loc[out.pathway=="Recycling","tonnes"].sum(); landfill=out.loc[out.pathway=="Landfill","tonnes"].sum()
         a,b,c=st.columns(3); a.metric("Waste generated",f"{total:.1f} t"); b.metric("Recycling rate",f"{rec/total:.0%}" if total else "—"); c.metric("Landfill diversion",f"{1-landfill/total:.0%}" if total else "—")
         st.metric("Treatment emissions",f"{out.emissions_t.sum():.2f} tCO₂e")
-        col1,col2=st.columns(2); col1.plotly_chart(px.pie(out,names="material",values="tonnes",hole=.55,template="plotly_white",title="Waste composition",color_discrete_sequence=CHART_COLORS),use_container_width=True); col2.plotly_chart(px.bar(out,x="pathway",y="tonnes",color="pathway",color_discrete_map=WASTE_PATH_COLORS,template="plotly_white",title="Treatment distribution"),use_container_width=True)
+        col1,col2=st.columns(2); col1.plotly_chart(px.pie(out,names="material",values="tonnes",hole=.55,template="plotly_white",title="Waste composition",color_discrete_sequence=CHART_COLORS),use_container_width=True,theme=None); col2.plotly_chart(px.bar(out,x="pathway",y="tonnes",color="pathway",color_discrete_map=WASTE_PATH_COLORS,template="plotly_white",title="Treatment distribution"),use_container_width=True,theme=None)
         st.caption("Illustrative treatment factors. Treatment emissions are shown independently; no avoided emissions are deducted from the inventory.")
     except Exception as e: st.error(str(e))
 elif page == "Product Carbon Footprint":
@@ -157,7 +158,7 @@ elif page == "Product Carbon Footprint":
     difference=(conventional["kg_per_tile"]-composite["kg_per_tile"])/conventional["kg_per_tile"]*100
     st.metric("Difference in this model",f"{difference:+.1f}%",help="Positive means the composite estimate is lower. Not a verified product claim.")
     parts=pd.DataFrame([{"Product":"Conventional","Stage":"Materials","kg CO₂e":sum(conventional["materials"].values())},{"Product":"Conventional","Stage":"Manufacturing","kg CO₂e":conventional["manufacturing_kg"]},{"Product":"Conventional","Stage":"Transport","kg CO₂e":conventional["transport_kg"]},{"Product":"Waste-derived","Stage":"Materials","kg CO₂e":sum(composite["materials"].values())},{"Product":"Waste-derived","Stage":"Manufacturing","kg CO₂e":composite["manufacturing_kg"]},{"Product":"Waste-derived","Stage":"Transport","kg CO₂e":composite["transport_kg"]}])
-    st.plotly_chart(px.bar(parts,x="Product",y="kg CO₂e",color="Stage",color_discrete_map=STAGE_COLORS,barmode="stack",template="plotly_white"),use_container_width=True)
+    st.plotly_chart(px.bar(parts,x="Product",y="kg CO₂e",color="Stage",color_discrete_map=STAGE_COLORS,barmode="stack",template="plotly_white"),use_container_width=True,theme=None)
     st.caption("All material factors are illustrative. Recycled polymer uses a provisional cut-off style allocation and retains collection/reprocessing burden. Cradle-to-gate boundary excludes use and end of life.")
 elif page == "Decarbonisation Scenarios":
     hero("WHAT-IF MODELLING", "Model a lower carbon operating year", "Change activity inputs and see inventory emissions move. Avoided-emissions claims remain outside this inventory.")
@@ -166,7 +167,7 @@ elif page == "Decarbonisation Scenarios":
     improved={"Scope 1":baseline["Scope 1"]*(1-diesel/100),"Scope 2":baseline["Scope 2"]*(1-elec/100),"Scope 3 selected":baseline["Scope 3 selected"]*(1-virgin/100)}
     comp=pd.DataFrame([{"Scenario":name,"Scope":scope,"tCO₂e":val} for name,values in [("Baseline",baseline),("Improved",improved)] for scope,val in values.items()])
     saved=sum(baseline.values())-sum(improved.values()); x,y=st.columns(2); x.metric("Baseline",f"{sum(baseline.values()):,.1f} tCO₂e"); y.metric("Improved",f"{sum(improved.values()):,.1f} tCO₂e",f"−{saved:,.1f} tCO₂e · {saved/sum(baseline.values()):.1%}")
-    st.plotly_chart(px.bar(comp,x="Scenario",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,barmode="stack",template="plotly_white"),use_container_width=True)
+    st.plotly_chart(px.bar(comp,x="Scenario",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,barmode="stack",template="plotly_white"),use_container_width=True,theme=None)
     st.caption("Scenario reductions are user-set assumptions, not forecasts or verified reductions. Waste recovery benefit is not netted against inventory.")
 else:
     hero("TRANSPARENT BY DESIGN", "Reports & methodology", "Export the demo activity and a concise carbon report; review every factor and boundary before real-world use.")
@@ -190,4 +191,3 @@ else:
             pdf.drawString(48,yy,line); yy-=22
         pdf.save(); st.download_button("Download sample carbon report (PDF)",buf.getvalue(),"opencarbon_sample_report.pdf","application/pdf")
     except ImportError: st.info("Install reportlab to enable the PDF report download.")
-
