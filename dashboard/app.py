@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from src.carbon_calculator import FACTORS
 from src.product_footprint import product_footprint
 from src.waste_accounting import calculate_waste
+from src.inventory import ACTIVITY_SPECS, calculate_inventory
 
 CHART_COLORS = ["#176B55", "#D39A35", "#52769A", "#8A6A91", "#87994A"]
 SCOPE_COLORS = {"Scope 1": CHART_COLORS[0], "Scope 2": CHART_COLORS[1], "Scope 3 · selected": CHART_COLORS[2]}
@@ -45,26 +46,96 @@ business_profiles = {
 }
 st.sidebar.markdown("# 🌿 OpenCarbon")
 st.sidebar.caption("Carbon accounting & circular economy intelligence")
-business = st.sidebar.selectbox("Demo business", list(business_profiles))
-profile = business_profiles[business]
-activity["electricity_kwh"] = (activity["electricity_kwh"] * profile["electricity"]).round().astype(int)
-activity["diesel_l"] = (activity["diesel_l"] * profile["diesel"]).round().astype(int)
-activity["lpg_kg"] = (activity["lpg_kg"] * profile["lpg"]).round().astype(int)
-page = st.sidebar.radio("Navigate", ["Overview", "Corporate Carbon Footprint", "Scope 1", "Scope 2", "Scope 3", "Waste & Circular Economy", "Product Carbon Footprint", "Decarbonisation Scenarios", "Reports & Methodology"])
+business = st.sidebar.selectbox("Business profile", [*business_profiles, "My company profile"])
+profile = business_profiles.get(business, {"electricity": 0, "diesel": 0, "lpg": 0, "scope3": 0, "waste": 0})
+if business == "My company profile":
+    activity = pd.DataFrame({"month": [], "electricity_kwh": [], "diesel_l": [], "lpg_kg": []})
+else:
+    activity["electricity_kwh"] = (activity["electricity_kwh"] * profile["electricity"]).round().astype(int)
+    activity["diesel_l"] = (activity["diesel_l"] * profile["diesel"]).round().astype(int)
+    activity["lpg_kg"] = (activity["lpg_kg"] * profile["lpg"]).round().astype(int)
+page = st.sidebar.radio("Navigate", ["Overview", "Company Profile & Activity Data", "Corporate Carbon Footprint", "Scope 1", "Scope 2", "Scope 3", "Waste & Circular Economy", "Product Carbon Footprint", "Decarbonisation Scenarios", "Reports & Methodology"])
 st.sidebar.divider()
-st.sidebar.warning("DEMO DATA · synthetic company and provisional factors")
+if business == "My company profile" and st.session_state.get("custom_inventory") is not None:
+    st.sidebar.success("USER DATA · factors still provisional")
+else:
+    st.sidebar.warning("DEMO DATA · synthetic company and provisional factors")
 
-scope1_fuel = (activity.diesel_l.sum()*FACTORS["Diesel"].value + activity.lpg_kg.sum()*FACTORS["LPG"].value)
-scope2 = activity.electricity_kwh.sum()*FACTORS["Electricity"].value
-scope3 = profile["scope3"]
+custom_inventory = st.session_state.get("custom_inventory") if business == "My company profile" else None
+if custom_inventory is not None:
+    period_activity=custom_inventory.pivot_table(index="period",columns="activity",values="quantity",aggfunc="sum",fill_value=0).reset_index()
+    activity=pd.DataFrame({"month":period_activity["period"].astype(str)})
+    activity["electricity_kwh"]=period_activity.get("Electricity",0)
+    activity["diesel_l"]=period_activity.get("Diesel",0)
+    activity["lpg_kg"]=period_activity.get("LPG",0)
+if custom_inventory is not None:
+    grouped = custom_inventory.groupby("scope")["emissions_kgco2e"].sum()
+    scope1_fuel = float(grouped.get("Scope 1", 0))
+    scope2 = float(grouped.get("Scope 2", 0))
+    scope3 = float(grouped.get("Scope 3", 0))
+elif business == "My company profile":
+    scope1_fuel = scope2 = scope3 = 0.0
+else:
+    scope1_fuel = (activity.diesel_l.sum()*FACTORS["Diesel"].value + activity.lpg_kg.sum()*FACTORS["LPG"].value)
+    scope2 = activity.electricity_kwh.sum()*FACTORS["Electricity"].value
+    scope3 = profile["scope3"]
 total_kg = scope1_fuel + scope2 + scope3
 
 def hero(kicker, title, description):
     st.markdown(f'<div class="hero"><div style="letter-spacing:.14em;font-weight:700;font-size:11px">{kicker}</div><h1>{title}</h1><p>{description}</p></div>', unsafe_allow_html=True)
 
-if page == "Overview":
+if page == "Company Profile & Activity Data":
+    hero("YOUR BUSINESS DATA", "Set up a company and enter activities", "Create an organisation profile, add activity amounts, and calculate a selected Scope 1–3 inventory.")
+    st.info("This is a starter intake workflow. User-entered activity is calculated with provisional factors. The profile currently lives in this browser session; it is not yet saved to shared cloud storage.")
+    saved_profile = st.session_state.get("custom_profile", {})
+    with st.form("company_profile_form"):
+        st.subheader("Company profile")
+        c1,c2=st.columns(2)
+        org=c1.text_input("Organisation name",value=saved_profile.get("name", ""),placeholder="Example: ABC Manufacturing Pvt Ltd")
+        sector=c2.selectbox("Business sector",["Manufacturing","Food & agriculture","Transport & logistics","Construction","Retail & services","Education","Other"],index=0)
+        c3,c4,c5=st.columns(3)
+        country=c3.text_input("Country",value=saved_profile.get("country","India"))
+        period=c4.text_input("Reporting period",value=saved_profile.get("period","FY 2025"),help="For example, FY 2025 or Jan–Dec 2025")
+        boundary=c5.selectbox("Organisational boundary",["Operational control","Financial control","Equity share"],index=0)
+        save_profile=st.form_submit_button("Save company profile",type="primary")
+    if save_profile:
+        if not org.strip(): st.error("Enter an organisation name to save this profile.")
+        else:
+            st.session_state["custom_profile"]={"name":org.strip(),"sector":sector,"country":country.strip(),"period":period.strip(),"boundary":boundary}
+            st.success("Company profile saved for this browser session.")
+    st.divider()
+    st.subheader("Activity data")
+    st.markdown("Add one row per activity and period. Quantities must use the unit shown in the template. You can start with the editable table or upload a CSV using the same columns.")
+    template=pd.DataFrame([{"period":"2025-01","activity":"Electricity","quantity":0,"unit":"kWh"},{"period":"2025-01","activity":"Diesel","quantity":0,"unit":"litre"},{"period":"2025-01","activity":"LPG","quantity":0,"unit":"kg"},{"period":"2025-01","activity":"Purchased goods","quantity":0,"unit":"kg"}])
+    template_csv=template.to_csv(index=False).encode()
+    st.download_button("Download activity CSV template",template_csv,"opencarbon_activity_template.csv","text/csv")
+    uploaded=st.file_uploader("Upload your activity CSV",type="csv",key="company_activity_upload")
+    if uploaded:
+        try: input_frame=pd.read_csv(uploaded); st.caption("Uploaded CSV is being used for this calculation.")
+        except Exception as e: input_frame=template; st.error(f"CSV could not be read: {e}")
+    else:
+        input_frame=st.data_editor(template,num_rows="dynamic",use_container_width=True,column_config={"period":st.column_config.TextColumn("Period / month"),"activity":st.column_config.SelectboxColumn("Activity",options=list(ACTIVITY_SPECS)),"quantity":st.column_config.NumberColumn("Quantity",min_value=0),"unit":st.column_config.TextColumn("Unit")},key="company_activity_editor")
+    if st.button("Calculate company inventory",type="primary"):
+        try:
+            calculated=calculate_inventory(input_frame)
+            st.session_state["custom_inventory"]=calculated
+            st.session_state["custom_profile"]={**st.session_state.get("custom_profile",{}),"name":st.session_state.get("custom_profile",{}).get("name",org if 'org' in locals() else "My company")}
+            st.success("Inventory calculated. Select ‘My company profile’ in the sidebar to use these totals in Overview and scenario modelling.")
+        except Exception as e: st.error(str(e))
+    if st.session_state.get("custom_inventory") is not None:
+        result=st.session_state["custom_inventory"]
+        st.subheader("Calculated results · kg CO₂e")
+        summary=result.groupby(["scope","category"],as_index=False)["emissions_kgco2e"].sum()
+        st.dataframe(summary,use_container_width=True,hide_index=True)
+        st.metric("Total selected inventory",f"{result.emissions_kgco2e.sum()/1000:,.2f} tCO₂e")
+        st.download_button("Download calculated activity and emissions CSV",result.to_csv(index=False).encode(),"opencarbon_calculated_inventory.csv","text/csv")
+elif page == "Overview":
     hero("OPEN CARBON · INDIA DEMO", "Measure what matters. Make circularity visible.", "A transparent carbon and circular economy workspace for manufacturing teams.")
-    st.caption(f"DEMO DATA · Fictional business: {business} · Reporting period: FY 2025 · change business from the sidebar")
+    if business == "My company profile":
+        company=st.session_state.get("custom_profile",{}).get("name","My company")
+        st.caption(f"USER DATA · {company} · {st.session_state.get('custom_profile',{}).get('period','Reporting period not set')} · factors provisional")
+    else:
+        st.caption(f"DEMO DATA · Fictional business: {business} · Reporting period: FY 2025 · change business from the sidebar")
     a,b,c,d=st.columns(4)
     a.metric("Inventory emissions", f"{total_kg/1000:,.1f} tCO₂e", "Scopes 1–3 selected")
     b.metric("Scope 1", f"{scope1_fuel/1000:,.1f} tCO₂e")
@@ -94,23 +165,35 @@ elif page in ("Corporate Carbon Footprint","Scope 1","Scope 2","Scope 3"):
         except Exception as e: st.error(f"Could not read CSV: {e}")
     if page in ("Corporate Carbon Footprint","Scope 1"):
         st.subheader("Scope 1 · direct fuel combustion")
-        x,y,z=st.columns(3)
-        diesel=x.number_input("Diesel (litres/year)",min_value=0,value=int(activity.diesel_l.sum()),step=100)
-        petrol=y.number_input("Petrol (litres/year)",min_value=0,value=0,step=100)
-        lpg=z.number_input("LPG (kg/year)",min_value=0,value=int(activity.lpg_kg.sum()),step=50)
-        calc=(diesel*FACTORS["Diesel"].value+petrol*FACTORS["Petrol"].value+lpg*FACTORS["LPG"].value)/1000
-        st.metric("Scope 1 emissions",f"{calc:,.2f} tCO₂e")
+        if custom_inventory is not None:
+            st.metric("Scope 1 from company activity data",f"{scope1_fuel/1000:,.2f} tCO₂e")
+            st.caption("Calculated from the saved activity table. Edit records on Company Profile & Activity Data.")
+        else:
+            x,y,z=st.columns(3)
+            diesel=x.number_input("Diesel (litres/year)",min_value=0,value=int(activity.diesel_l.sum()),step=100)
+            petrol=y.number_input("Petrol (litres/year)",min_value=0,value=0,step=100)
+            lpg=z.number_input("LPG (kg/year)",min_value=0,value=int(activity.lpg_kg.sum()),step=50)
+            calc=(diesel*FACTORS["Diesel"].value+petrol*FACTORS["Petrol"].value+lpg*FACTORS["LPG"].value)/1000
+            st.metric("Scope 1 emissions",f"{calc:,.2f} tCO₂e")
     if page in ("Corporate Carbon Footprint","Scope 2"):
         st.subheader("Scope 2 · purchased electricity")
-        x,y=st.columns(2); region=x.selectbox("Grid factor geography",["India · national demo factor","Custom factor"])
-        factor=y.number_input("kg CO₂e/kWh",min_value=0.0,value=FACTORS["Electricity"].value,step=.01,format="%.3f")
-        kwh=st.number_input("Electricity (kWh/year)",min_value=0,value=int(activity.electricity_kwh.sum()),step=1000)
-        st.metric("Location-based Scope 2",f"{kwh*factor/1000:,.2f} tCO₂e")
+        if custom_inventory is not None:
+            st.metric("Location-based Scope 2 from company activity data",f"{scope2/1000:,.2f} tCO₂e")
+            st.caption("Calculated from the saved activity table. Edit records on Company Profile & Activity Data.")
+        else:
+            x,y=st.columns(2); region=x.selectbox("Grid factor geography",["India · national demo factor","Custom factor"])
+            factor=y.number_input("kg CO₂e/kWh",min_value=0.0,value=FACTORS["Electricity"].value,step=.01,format="%.3f")
+            kwh=st.number_input("Electricity (kWh/year)",min_value=0,value=int(activity.electricity_kwh.sum()),step=1000)
+            st.metric("Location-based Scope 2",f"{kwh*factor/1000:,.2f} tCO₂e")
         st.caption("Market-based results are not calculated. Factor is provisional, not a verified CEA factor.")
     if page in ("Corporate Carbon Footprint","Scope 3"):
         st.subheader("Scope 3 · selected categories")
-        entries=[("Purchased goods · category 1",120000,"kg CO₂e"),("Upstream transport · category 4",18000,"kg CO₂e"),("Business travel · category 6",5600,"kg CO₂e"),("Employee commuting · category 7",24000,"kg CO₂e"),("Downstream transport · category 9",13000,"kg CO₂e"),("End of life · category 12",5900,"kg CO₂e")]
-        df=pd.DataFrame(entries,columns=["Category","Emissions","Unit"]); st.dataframe(df,use_container_width=True,hide_index=True)
+        if custom_inventory is not None:
+            df=custom_inventory.loc[custom_inventory.scope=="Scope 3",["category","activity","quantity","unit","emissions_kgco2e"]].rename(columns={"category":"Category","activity":"Activity","quantity":"Quantity","unit":"Unit","emissions_kgco2e":"Emissions (kg CO₂e)"})
+        else:
+            entries=[("Purchased goods · category 1",120000,"kg CO₂e"),("Upstream transport · category 4",18000,"kg CO₂e"),("Business travel · category 6",5600,"kg CO₂e"),("Employee commuting · category 7",24000,"kg CO₂e"),("Downstream transport · category 9",13000,"kg CO₂e"),("End of life · category 12",5900,"kg CO₂e")]
+            df=pd.DataFrame(entries,columns=["Category","Emissions","Unit"])
+        st.dataframe(df,use_container_width=True,hide_index=True)
         st.caption("Categories shown are selected prototype inputs. Unimplemented categories are excluded, not treated as zero.")
     st.subheader("Monthly activity profile")
     # Separate native units into aligned panels with explicit horizontal titles.
@@ -193,4 +276,3 @@ else:
             pdf.drawString(48,yy,line); yy-=22
         pdf.save(); st.download_button("Download sample carbon report (PDF)",buf.getvalue(),"opencarbon_sample_report.pdf","application/pdf")
     except ImportError: st.info("Install reportlab to enable the PDF report download.")
-

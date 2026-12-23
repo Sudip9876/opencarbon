@@ -6,6 +6,7 @@ from src.scope3 import calculate_scope3
 from src.product_footprint import product_footprint
 from src.waste_accounting import calculate_waste
 from src.data_validation import validate_activity_frame
+from src.inventory import calculate_inventory
 import pandas as pd
 
 
@@ -39,3 +40,14 @@ def test_waste_path_validation():
 def test_duplicate_activity_records():
     data=pd.DataFrame([{"month":"Jan","activity":"Diesel","quantity":10,"unit":"litre"},{"month":"Jan","activity":"Diesel","quantity":10,"unit":"litre"}])
     with pytest.raises(ValueError): validate_activity_frame(data)
+
+
+def test_user_inventory_units_and_totals():
+    data=pd.DataFrame([{"period":"2025-01","activity":"Diesel","quantity":100,"unit":"litre"},{"period":"2025-01","activity":"Electricity","quantity":1000,"unit":"kWh"}])
+    result=calculate_inventory(data)
+    assert result.emissions_kgco2e.sum() == pytest.approx(984)
+    assert set(result.scope) == {"Scope 1","Scope 2"}
+
+
+def test_user_inventory_rejects_bad_units():
+    with pytest.raises(ValueError): calculate_inventory(pd.DataFrame([{"period":"2025","activity":"Diesel","quantity":3,"unit":"kWh"}]))
