@@ -3,6 +3,8 @@ import sys
 from datetime import date
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,13 +103,29 @@ elif page in ("Corporate Carbon Footprint","Scope 1","Scope 2","Scope 3"):
         df=pd.DataFrame(entries,columns=["Category","Emissions","Unit"]); st.dataframe(df,use_container_width=True,hide_index=True)
         st.caption("Categories shown are selected prototype inputs. Unimplemented categories are excluded, not treated as zero.")
     st.subheader("Monthly activity profile")
-    # Separate native units into aligned panels so litres/kg are not flattened by kWh scale.
-    monthly_long=activity.melt(id_vars="month",var_name="Activity",value_name="Quantity")
-    monthly_long["Unit"] = monthly_long["Activity"].map({"electricity_kwh":"kWh","diesel_l":"litres","lpg_kg":"kg"})
-    monthly_long["Activity"] = monthly_long["Activity"].map({"electricity_kwh":"Electricity","diesel_l":"Diesel","lpg_kg":"LPG"})
-    monthly_fig=px.line(monthly_long,x="month",y="Quantity",facet_row="Activity",markers=True,template="simple_white",labels={"Quantity":"Activity amount","month":"Month"},height=600)
-    monthly_fig.update_yaxes(matches=None,showticklabels=True,title_text="")
-    monthly_fig.update_layout(margin=dict(l=15,r=15,t=15,b=15),showlegend=False)
+    # Separate native units into aligned panels with explicit horizontal titles.
+    monthly_fig = make_subplots(
+        rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.13,
+        subplot_titles=("Electricity · kWh", "Diesel · litres", "LPG · kg"),
+    )
+    for row, (column, color) in enumerate([
+        ("electricity_kwh", "#23866b"), ("diesel_l", "#d39a46"), ("lpg_kg", "#6585c5")
+    ], start=1):
+        monthly_fig.add_trace(
+            go.Scatter(x=activity["month"], y=activity[column], mode="lines+markers",
+                       line=dict(color=color, width=3), marker=dict(size=7),
+                       hovertemplate="%{x}: %{y:,.0f}<extra></extra>"),
+            row=row, col=1,
+        )
+    monthly_fig.update_layout(
+        template="plotly_white", height=570, showlegend=False,
+        margin=dict(l=22, r=22, t=38, b=18),
+        paper_bgcolor="#ffffff", plot_bgcolor="#ffffff",
+        font=dict(family="Arial, sans-serif", color="#26342d", size=12),
+    )
+    monthly_fig.update_annotations(font_size=13, font_color="#26342d", x=0.01, xanchor="left")
+    monthly_fig.update_yaxes(showgrid=True, gridcolor="#e8eee9", zeroline=False, title_text="")
+    monthly_fig.update_xaxes(showgrid=False, title_text="")
     st.plotly_chart(monthly_fig,use_container_width=True)
 elif page == "Waste & Circular Economy":
     hero("MATERIAL FLOWS", "Waste & circular economy", "Track treatment pathways and keep treatment emissions distinct from avoided virgin production.")
@@ -165,3 +183,4 @@ else:
             pdf.drawString(48,yy,line); yy-=22
         pdf.save(); st.download_button("Download sample carbon report (PDF)",buf.getvalue(),"opencarbon_sample_report.pdf","application/pdf")
     except ImportError: st.info("Install reportlab to enable the PDF report download.")
+
