@@ -74,7 +74,9 @@ if page == "Overview":
     with left:
         st.subheader("Where emissions sit")
         s=pd.DataFrame({"Scope":["Scope 1","Scope 2","Scope 3 · selected"],"tCO₂e":[scope1_fuel/1000,scope2/1000,scope3/1000]})
-        st.plotly_chart(px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,template="plotly_white"),use_container_width=True,theme=None)
+        scope_fig=px.bar(s,x="Scope",y="tCO₂e",color="Scope",color_discrete_map=SCOPE_COLORS,template="plotly_white")
+        scope_fig.update_layout(showlegend=False,margin=dict(l=12,r=12,t=16,b=12))
+        st.plotly_chart(scope_fig,use_container_width=True,theme=None)
     with right:
         st.subheader("Circularity snapshot")
         st.metric("Waste routed to recovery", "68%", "synthetic treatment records")
@@ -191,3 +193,4 @@ else:
             pdf.drawString(48,yy,line); yy-=22
         pdf.save(); st.download_button("Download sample carbon report (PDF)",buf.getvalue(),"opencarbon_sample_report.pdf","application/pdf")
     except ImportError: st.info("Install reportlab to enable the PDF report download.")
+
