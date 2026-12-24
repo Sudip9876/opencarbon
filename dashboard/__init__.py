@@ -1,0 +1,1 @@
+"""OpenCarbon dashboard."""

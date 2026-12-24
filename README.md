@@ -1,59 +1,69 @@
 # OpenCarbon
 
-**Carbon Accounting & Circular Economy Intelligence Platform** — a Streamlit MVP for an Indian flooring tile manufacturing demonstration.
-
-> Demo data: the company and activity records are synthetic. Emission factors are provisional illustrations and are not official or verified values. Do not use this demo for external disclosure.
+A workspace based carbon accounting portal for companies of different sizes. Start with the three fictional workspaces in demo mode, or create a company profile and enter your own activity data.
 
 ## Run locally
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run dashboard/app.py
+Requires Python 3.11 or later.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run dashboard/app.py
 ```
 
-Open the local URL printed by Streamlit. Run tests with `pytest -q`.
+Open the URL printed in the terminal. Using the Python module also works when the Streamlit command is not on PATH.
 
-## Modules
+## Explore the portal
 
-- Overview and selected corporate inventory (Scopes 1, 2 and selected Scope 3)
-- Waste composition, treatment, recycling and landfill diversion
-- Cradle-to-gate conventional vs waste-derived tile comparison
-- Decarbonisation scenario sliders
-- Factor register, methodology and CSV/PDF sample report downloads
+1. Select a fictional company in the sidebar, or open **Company settings** to create a workspace.
+2. Set the company, reporting period and organisational boundary.
+3. In **Activity records**, enter quantities or upload a CSV using the provided template. Save to calculate the inventory.
+4. Review **Corporate inventory** and **Emission factors**. Replace illustrative factors with appropriate sourced values and years.
+5. Use **Scenarios** to model reductions by activity. Save a named scenario to compare it later.
+6. Download the scope summary, detail CSV or PDF from **Reports & exports**.
+7. Explore waste treatment and the illustrative tile product model separately. These explorers do not alter the corporate inventory.
 
-## Boundaries and factor quality
+The inventory uses quantity × factor in kg CO₂e and displays tonnes CO₂e. Scope 2 is location based. Scope 3 covers entered categories only; absent sources are not zero. The factors are illustrative unless replaced by the user and are not independently verified. Review source, geography, year, GWP basis, units and boundaries before disclosure. Refrigerants, process emissions and other unimplemented sources are excluded. This model is not a certified reporting system.
 
-Calculations use kg CO2e internally, then convert to tonnes. The sample factor file is replaceable and visibly marked provisional. Scope 2 is location-based only. Unimplemented Scope 3 categories are excluded, not zero. Waste treatment emissions are separate from avoided-emissions estimates. Read `docs/` before adapting this MVP.
+## Demo versus shared workspaces
 
-## Data upload
+Without authentication configuration the portal creates an isolated, in-memory database for each browser session. Changes disappear when the session ends. Do not enter confidential company data into a public demo.
 
-CSV upload is available in the inventory workspace for preview. The demo calculators remain user-editable; map imported columns and verify units before using uploaded values in a formal inventory.
+For a shared model, configure Streamlit OIDC and a persistent SQLite database on a **single server instance**. The identity provider must return a verified email claim. Each workspace has an owner; the owner can add verified account emails as editors or viewers under **Access & activity log**. Adding a member grants access on their next sign-in; it does not send an invitation email. Editors can update data; viewers can read and export. Changes are recorded in the workspace activity log.
 
-## Collaboration
+### Configure sign-in
 
-Two-member project responsibilities (names intentionally omitted):
+Register an OIDC web application with your identity provider. In the provider, configure the exact callback URL for your deployment, for example `https://YOUR-HOST/oauth2callback` (or `http://localhost:8501/oauth2callback` locally). Configure the provider to return verified email claims.
 
-- **Member A:** accounting methodology, factor research, scope calculations, waste and product footprint validation.
-- **Member B:** application architecture, dashboard, data processing, tests and deployment.
+Create `.streamlit/secrets.toml` locally or use the host's secrets manager:
 
-Suggested branches: `feature/carbon-accounting`, `feature/waste-accounting`, `feature/product-footprint`, `feature/dashboard`, `feature/reporting`.
+```toml
+[auth]
+redirect_uri = "https://YOUR-HOST/oauth2callback"
+cookie_secret = "GENERATE_A_LONG_RANDOM_SECRET"
+client_id = "YOUR_OIDC_CLIENT_ID"
+client_secret = "YOUR_OIDC_CLIENT_SECRET"
+server_metadata_url = "YOUR_PROVIDER_OIDC_DISCOVERY_URL"
+```
 
-## Streamlit Community Cloud
+Set the environment variable `OPENCARBON_DB_PATH` to a writable file on a persistent volume, for example `/data/opencarbon.sqlite`. On Windows, use a full path to a directory that already exists. Keep secrets and database files out of Git. Back up the database and restrict filesystem access.
 
-Push this folder to a GitHub repository, then create a Streamlit Community Cloud app using `dashboard/app.py` as the entry point. Dependencies are in `requirements.txt`. Add no secrets for this demo.
+Sign in with the owner account, create a workspace, then add the second account as editor or viewer. Both accounts must sign in through the same configured identity provider. No shared database is enabled without OIDC configuration and a database path.
 
-## Firebase hosting option
+## Hosting
 
-This Streamlit app needs a Python server. Firebase Hosting serves static files, so use Cloud Run for the app container and Firebase Hosting as the public front door. `Dockerfile` and `firebase.json` are provided. Deploy the container as a Cloud Run service named `opencarbon` in `us-central1`, allow unauthenticated access for a public demo, then initialize Firebase Hosting in this project and deploy `firebase.json` with the Firebase CLI. Firebase Hosting will proxy requests to that Cloud Run service. This requires a Firebase/Google Cloud project with billing enabled for Cloud Run, plus `gcloud` and `firebase` CLI login. Verify region/service name in `firebase.json` matches the deployed Cloud Run service.
+Streamlit Community Cloud is suitable for a public, session based portfolio demo. Deploy `dashboard/app.py` from this repository. It does not provide the persistent volume required by this shared SQLite setup.
 
-## Five-minute demo script
+For the shared model, use a host that supports a persistent volume and a single application instance, configure OIDC and mount the volume before starting the container. The included Dockerfile runs the Streamlit server on port 8080 by default. Keep the volume across deployments and back it up. Do not scale this SQLite deployment across replicas or rely on an ephemeral container filesystem.
 
-1. (0:00) Introduce the problem: manufacturing teams need a transparent view of direct energy, purchased power, supply chain and material flows.
-2. (0:45) Show the Overview: synthetic FY 2025 sample inventory and scope distribution; call out the visible DEMO DATA warning.
-3. (1:30) Open corporate accounting: adjust diesel, LPG and electricity inputs; explain activity × factor, kg-to-tonne conversion and provisional factors.
-4. (2:30) Show waste flows: recycling rate and treatment emissions; explain that avoided virgin production is not subtracted from inventory.
-5. (3:20) Compare tile footprints: equal assumed tile function, cradle-to-gate boundary, recycled-content allocation and uncertainty.
-6. (4:15) Adjust scenario levers and show baseline vs improved emissions. Close with CSV/PDF report downloads and the factor verification needed for a real inventory.
+Firebase Hosting serves static content; it cannot run the Python server itself. The included Firebase files describe an optional front door for a Cloud Run demo. Cloud Run's ordinary container filesystem is ephemeral. For a production service, migrate workspace storage to a managed database, add operational monitoring, tenant isolation and security review, and implement formal factor governance and backup recovery before onboarding customers.
+
+## Project layout
+
+- `dashboard/app.py` and `dashboard/portal.py`: portal and navigation
+- `src/inventory.py`: activity validation and calculation
+- `src/portal_store.py`: workspace access, storage and change history
+- `src/waste_accounting.py` and `src/product_footprint.py`: separate explorers
+- `docs/`: methodology, assumptions and limitations

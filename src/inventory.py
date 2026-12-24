@@ -1,5 +1,6 @@
 """Validated activity-data intake for user-entered corporate inventories."""
 import pandas as pd
+import numpy as np
 
 ACTIVITY_SPECS = {
     "Diesel": {"scope": "Scope 1", "category": "Stationary/mobile fuel combustion", "unit": "litre", "factor": 2.68},
@@ -26,12 +27,14 @@ def calculate_inventory(frame: pd.DataFrame) -> pd.DataFrame:
     if data.empty:
         raise ValueError("Add at least one activity record")
     data["quantity"] = pd.to_numeric(data["quantity"], errors="coerce")
-    if data["quantity"].isna().any():
-        raise ValueError("Every quantity must be a number")
+    if data["quantity"].isna().any() or not np.isfinite(data["quantity"]).all():
+        raise ValueError("Every quantity must be a finite number")
     if (data["quantity"] < 0).any():
         raise ValueError("Activity quantities cannot be negative")
     if data[["period", "activity", "unit"]].isna().any().any():
         raise ValueError("Period, activity and unit are required for each record")
+    if data[["period", "activity", "unit"]].astype(str).apply(lambda col: col.str.strip().eq("")).any().any():
+        raise ValueError("Period, activity and unit cannot be blank")
     if data.duplicated(["period", "activity", "unit"]).any():
         raise ValueError("Duplicate activity records found for the same period")
     unknown = sorted(set(data["activity"]) - set(ACTIVITY_SPECS))
