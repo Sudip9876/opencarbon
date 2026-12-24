@@ -69,6 +69,8 @@ def open_store():
                 ("TileWorks Manufacturing", "Manufacturing", {"Electricity": 150000, "Diesel": 4300, "LPG": 740, "Purchased goods": 85000}),
                 ("GreenLeaf Foods", "Food & agriculture", {"Electricity": 93000, "Diesel": 1800, "LPG": 1480, "Purchased goods": 61000}),
                 ("SwiftRoute Logistics", "Transport & logistics", {"Electricity": 27000, "Diesel": 13800, "Upstream transport": 42000}),
+                ("MetroBuild Construction", "Construction", {"Electricity": 68000, "Diesel": 9200, "Purchased goods": 125000, "Waste treatment": 32}),
+                ("UrbanCart Retail", "Retail & services", {"Electricity": 42000, "Petrol": 2400, "Business travel": 16000, "Employee commuting": 35000}),
             ]:
                 wid = store.create({"name": name, "sector": sector, "country": "India",
                                     "period": "FY 2025", "boundary": "Operational control", "demo": True})
@@ -218,6 +220,16 @@ def main():
         template = records(sample_rows({"Electricity": 0, "Diesel": 0, "Purchased goods": 0}))
         template["quantity"] = template["quantity"].astype(float)
         st.download_button("Download CSV template", template.to_csv(index=False), "activity-template.csv", "text/csv")
+        with st.expander("How to upload company data"):
+            st.markdown(
+                "1. Create or select the company in Company settings and the sidebar.\n"
+                "2. Download the template and open it in Excel or Google Sheets.\n"
+                "3. Replace the example quantities with your own data. Keep the four column names. "
+                "Use one row per activity and period, and the supported unit shown below.\n"
+                "4. Export as CSV and upload it here. Review the table.\n"
+                "5. Select Save and calculate inventory. This replaces the selected company's activity table.\n"
+                "6. Open Corporate inventory to review results and Emission factors to review assumptions."
+            )
         st.caption("Supported units: " + "; ".join(f"{k}: {v['unit']}" for k, v in ACTIVITY_SPECS.items()))
         if not editable:
             st.dataframe(raw, hide_index=True, width="stretch")
