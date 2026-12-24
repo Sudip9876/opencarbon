@@ -1,8 +1,34 @@
 """Workspace storage. Every read and write is scoped to an authorised member."""
 import json
 import sqlite3
+from functools import wraps
 from datetime import datetime, timezone
 from uuid import uuid4
+from src.drive_storage import LOCK
+
+
+def guarded(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with LOCK:
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
+def mutation(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with LOCK:
+            previous = self.db.serialize() if self.persist else None
+            result = method(self, *args, **kwargs)
+            if self.persist:
+                try:
+                    self.persist()
+                except Exception as exc:
+                    self.db.deserialize(previous)
+                    raise RuntimeError("Drive save failed. Check the connection before retrying.") from exc
+            return result
+    return wrapped
 
 
 def now():
@@ -10,8 +36,10 @@ def now():
 
 
 class WorkspaceStore:
-    def __init__(self, connection, identity):
+    @guarded
+    def __init__(self, connection, identity, persist=None):
         self.db = connection
+        self.persist = persist
         self.db.row_factory = sqlite3.Row
         self.identity = identity
         self.db.executescript("""
@@ -29,6 +57,7 @@ class WorkspaceStore:
             self.db.execute("ALTER TABLE workspaces ADD COLUMN factors TEXT NOT NULL DEFAULT '{}'")
             self.db.commit()
 
+    @guarded
     def role(self, workspace):
         row = self.db.execute("SELECT role FROM members WHERE workspace=? AND email=?",
                               (workspace, self.identity)).fetchone()
@@ -42,12 +71,14 @@ class WorkspaceStore:
         self.db.execute("INSERT INTO events(workspace,actor,action,timestamp) VALUES(?,?,?,?)",
                         (workspace, self.identity, action, now()))
 
+    @guarded
     def list_workspaces(self):
         rows = self.db.execute("""SELECT w.id,w.profile,m.role FROM workspaces w
             JOIN members m ON w.id=m.workspace WHERE m.email=? ORDER BY w.rowid""",
                                (self.identity,)).fetchall()
         return [{"id": r["id"], "profile": json.loads(r["profile"]), "role": r["role"]} for r in rows]
 
+    @mutation
     def create(self, profile):
         workspace = uuid4().hex
         with self.db:
@@ -56,11 +87,13 @@ class WorkspaceStore:
             self.event(workspace, "Workspace created")
         return workspace
 
+    @guarded
     def load(self, workspace):
         self.require(workspace)
         row = self.db.execute("SELECT * FROM workspaces WHERE id=?", (workspace,)).fetchone()
         return {key: json.loads(row[key]) for key in ("profile", "activities", "scenarios", "factors")}
 
+    @mutation
     def save(self, workspace, field, value):
         if field not in ("profile", "activities", "scenarios", "factors"):
             raise ValueError("Unknown workspace field")
@@ -69,10 +102,12 @@ class WorkspaceStore:
             self.db.execute(f"UPDATE workspaces SET {field}=? WHERE id=?", (json.dumps(value, allow_nan=False), workspace))
             self.event(workspace, f"Updated {field}")
 
+    @guarded
     def members(self, workspace):
         self.require(workspace)
         return [dict(r) for r in self.db.execute("SELECT email,role FROM members WHERE workspace=? ORDER BY email", (workspace,))]
 
+    @mutation
     def set_member(self, workspace, email, role):
         self.require(workspace, ("owner",))
         if role not in ("editor", "viewer") or email == self.identity:
@@ -84,6 +119,7 @@ class WorkspaceStore:
             self.db.execute("INSERT OR REPLACE INTO members VALUES(?,?,?)", (workspace, email, role))
             self.event(workspace, f"Set {email} to {role}")
 
+    @mutation
     def remove_member(self, workspace, email):
         self.require(workspace, ("owner",))
         if email == self.identity:
@@ -92,6 +128,7 @@ class WorkspaceStore:
             self.db.execute("DELETE FROM members WHERE workspace=? AND email=? AND role!='owner'", (workspace, email))
             self.event(workspace, f"Removed {email}")
 
+    @guarded
     def history(self, workspace):
         self.require(workspace)
         return [dict(r) for r in self.db.execute("SELECT timestamp,actor,action FROM events WHERE workspace=? ORDER BY id DESC LIMIT 100", (workspace,))]

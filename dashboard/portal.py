@@ -12,6 +12,7 @@ from src.inventory import ACTIVITY_SPECS, calculate_inventory
 from src.portal_store import WorkspaceStore
 from src.waste_accounting import WASTE_FACTORS, calculate_waste
 from src.product_footprint import product_footprint
+from src.drive_storage import DriveDatabase
 
 SCOPE_COLORS = {"Scope 1": "#176B55", "Scope 2": "#B77C20", "Scope 3": "#52769A"}
 SECTORS = ["Manufacturing", "Food & agriculture", "Transport & logistics",
@@ -28,11 +29,23 @@ def sample_rows(quantities):
              "unit": ACTIVITY_SPECS[name]["unit"]} for name, qty in quantities.items()]
 
 
+@st.cache_resource
+def drive_database():
+    return DriveDatabase(dict(st.secrets["google_drive"]))
+
+
 def open_store():
     try:
         auth_configured = bool(st.secrets.get("auth"))
     except (FileNotFoundError, KeyError):
         auth_configured = False
+    try:
+        drive_configured = bool(st.secrets.get("google_drive"))
+    except (FileNotFoundError, KeyError):
+        drive_configured = False
+    if drive_configured and not auth_configured:
+        st.error("Configure portal sign-in before enabling shared Google Drive storage.")
+        st.stop()
     if auth_configured:
         if not st.user.is_logged_in:
             st.title("OpenCarbon")
@@ -45,6 +58,13 @@ def open_store():
             if st.button("Sign out"):
                 st.logout()
             st.stop()
+        if drive_configured:
+            try:
+                database = drive_database()
+                return WorkspaceStore(database.connection, email, database.persist), True
+            except Exception:
+                st.error("Google Drive storage could not be opened. Check the host's Drive credentials and permissions.")
+                st.stop()
         path = os.environ.get("OPENCARBON_DB_PATH", "").strip()
         if not path:
             st.error("Shared storage is not configured. Set OPENCARBON_DB_PATH on a persistent volume.")
@@ -131,6 +151,8 @@ def main():
     st.sidebar.caption("CARBON WORKSPACE")
     if shared:
         st.sidebar.caption("Signed in: " + store.identity)
+        if store.persist:
+            st.sidebar.caption("Storage · Google Drive")
         if st.sidebar.button("Sign out"):
             st.logout()
     else:

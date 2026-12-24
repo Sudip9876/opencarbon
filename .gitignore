@@ -6,3 +6,5 @@ __pycache__/
 *.sqlite
 *.sqlite3
 *.db
+.streamlit/drive_credentials.toml
+*client_secret*.json

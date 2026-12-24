@@ -29,6 +29,8 @@ The inventory uses quantity × factor in kg CO₂e and displays tonnes CO₂e. S
 
 ## Demo versus shared workspaces
 
+For permanent storage in your Google account, follow [Google Drive storage](docs/google_drive_setup.md). This requires Google OAuth credentials and portal sign-in configuration on the host. The Drive mode supports a single application instance.
+
 Without authentication configuration the portal creates an isolated, in-memory database for each browser session. Changes disappear when the session ends. Do not enter confidential company data into a public demo.
 
 For a shared model, configure Streamlit OIDC and a persistent SQLite database on a **single server instance**. The identity provider must return a verified email claim. Each workspace has an owner; the owner can add verified account emails as editors or viewers under **Access & activity log**. Adding a member grants access on their next sign-in; it does not send an invitation email. Editors can update data; viewers can read and export. Changes are recorded in the workspace activity log.
