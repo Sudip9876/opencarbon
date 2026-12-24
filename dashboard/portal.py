@@ -190,7 +190,7 @@ def main():
             chart["tCO₂e"] = chart["emissions_kgco2e"] / 1000
             fig = px.bar(chart, x="scope", y="tCO₂e", color="scope", color_discrete_map=SCOPE_COLORS)
             fig.update_layout(showlegend=False)
-            st.plotly_chart(chart_layout(fig), theme=None, use_container_width=True)
+            st.plotly_chart(chart_layout(fig), theme=None, width="stretch")
         with right:
             st.subheader("Inventory coverage")
             for scope in SCOPE_COLORS:
@@ -201,7 +201,7 @@ def main():
         sources = result.groupby(["activity", "scope"], as_index=False)["emissions_kgco2e"].sum()
         sources["tCO₂e"] = sources["emissions_kgco2e"] / 1000
         st.dataframe(sources.sort_values("tCO₂e", ascending=False)[["activity", "scope", "tCO₂e"]],
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
 
     def settings():
         show_heading("Workspace", "Company settings", "Maintain your reporting boundary and create company workspaces.")
@@ -220,7 +220,7 @@ def main():
         st.download_button("Download CSV template", template.to_csv(index=False), "activity-template.csv", "text/csv")
         st.caption("Supported units: " + "; ".join(f"{k}: {v['unit']}" for k, v in ACTIVITY_SPECS.items()))
         if not editable:
-            st.dataframe(raw, hide_index=True, use_container_width=True)
+            st.dataframe(raw, hide_index=True, width="stretch")
             return
         upload = st.file_uploader("Import CSV to replace the current table", type="csv", key="upload_" + workspace)
         if upload:
@@ -232,7 +232,7 @@ def main():
                 return
         else:
             draft = raw if not raw.empty else template
-        edited = st.data_editor(draft, num_rows="dynamic", use_container_width=True,
+        edited = st.data_editor(draft, num_rows="dynamic", width="stretch",
                                 key="editor_" + workspace,
                                 column_config={"activity": st.column_config.SelectboxColumn(options=list(ACTIVITY_SPECS)),
                                                "quantity": st.column_config.NumberColumn(min_value=0)})
@@ -255,7 +255,7 @@ def main():
             return
         scope = st.selectbox("Scope filter", ["All scopes", *SCOPE_COLORS])
         view = result if scope == "All scopes" else result[result.scope == scope]
-        st.dataframe(view, hide_index=True, use_container_width=True)
+        st.dataframe(view, hide_index=True, width="stretch")
         st.metric("Selected emissions", f"{view.emissions_kgco2e.sum() / 1000:,.2f} tCO₂e")
         st.download_button("Export calculated records", view.to_csv(index=False), "inventory.csv", "text/csv")
         st.caption("Scope 2 is location based. Scope 3 includes only entered categories. Unentered sources are not zero.")
@@ -271,9 +271,9 @@ def main():
                          "year": custom.get("year", "Unspecified")})
         frame = pd.DataFrame(rows)
         if not editable:
-            st.dataframe(frame, hide_index=True, use_container_width=True)
+            st.dataframe(frame, hide_index=True, width="stretch")
             return
-        edited = st.data_editor(frame, hide_index=True, use_container_width=True,
+        edited = st.data_editor(frame, hide_index=True, width="stretch",
                                 disabled=["activity", "unit"], key="factors_" + workspace,
                                 column_config={"factor": st.column_config.NumberColumn(min_value=0, format="%.5f")})
         if st.button("Save factor register", type="primary"):
@@ -327,7 +327,7 @@ def main():
         comparison = pd.concat([summary.assign(Scenario="Baseline"), adjusted.assign(Scenario="Scenario")])
         fig = px.bar(comparison, x="Scenario", y="emissions_kgco2e", color="scope",
                      color_discrete_map=SCOPE_COLORS, labels={"emissions_kgco2e": "kg CO₂e"})
-        st.plotly_chart(chart_layout(fig), theme=None, use_container_width=True)
+        st.plotly_chart(chart_layout(fig), theme=None, width="stretch")
         if editable:
             name = st.text_input("Scenario name", placeholder="e.g. Efficiency plan")
             if st.button("Save scenario"):
@@ -349,7 +349,7 @@ def main():
             fig = px.bar(pd.concat(comparison_rows), x="Scenario", y="emissions_kgco2e",
                          color="scope", color_discrete_map=SCOPE_COLORS,
                          labels={"emissions_kgco2e": "kg CO₂e"})
-            st.plotly_chart(chart_layout(fig), theme=None, use_container_width=True)
+            st.plotly_chart(chart_layout(fig), theme=None, width="stretch")
             selected = st.selectbox("Saved scenario", [s["name"] for s in data["scenarios"]])
             chosen = next(s for s in data["scenarios"] if s["name"] == selected)
             if st.button("Load scenario into sliders"):
@@ -372,7 +372,7 @@ def main():
         report["tCO2e"] = report["emissions_kgco2e"] / 1000
         report.insert(0, "company", profile["name"])
         report.insert(1, "reporting_period", profile["period"])
-        st.dataframe(report, hide_index=True, use_container_width=True)
+        st.dataframe(report, hide_index=True, width="stretch")
         st.download_button("Download scope summary (CSV)", report.to_csv(index=False),
                            "scope-summary.csv", "text/csv")
         st.download_button("Download activity and factor detail (CSV)", result.to_csv(index=False),
@@ -406,7 +406,7 @@ def main():
         show_heading("Governance", "Access & activity log", "Manage workspace access and review recorded changes.")
         if not shared:
             st.info("Access controls become available when sign-in and shared storage are configured.")
-        st.dataframe(pd.DataFrame(store.members(workspace)), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(store.members(workspace)), hide_index=True, width="stretch")
         if shared and role == "owner":
             with st.form("member_form"):
                 email = st.text_input("Verified account email")
@@ -429,14 +429,14 @@ def main():
                     store.remove_member(workspace, remove)
                     st.rerun()
         st.subheader("Recent changes")
-        st.dataframe(pd.DataFrame(store.history(workspace)), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(store.history(workspace)), hide_index=True, width="stretch")
 
     def waste():
         show_heading("Circular economy", "Waste treatment explorer",
                      "Explore treatment pathways and diversion using illustrative factors.")
         st.caption("This separate calculator does not change the corporate inventory.")
         start = pd.DataFrame([{"material": "Organic", "pathway": "Composting", "tonnes": 0.0}])
-        edited = st.data_editor(start, num_rows="dynamic", use_container_width=True,
+        edited = st.data_editor(start, num_rows="dynamic", width="stretch",
                                 column_config={
                                     "material": st.column_config.SelectboxColumn(options=list(WASTE_FACTORS)),
                                     "pathway": st.column_config.SelectboxColumn(
@@ -454,7 +454,7 @@ def main():
             c.metric("Treatment emissions", f"{out.emissions_t.sum():,.2f} tCO₂e")
             if quantity:
                 fig = px.bar(out, x="pathway", y="tonnes", color="material")
-                st.plotly_chart(chart_layout(fig), theme=None, use_container_width=True)
+                st.plotly_chart(chart_layout(fig), theme=None, width="stretch")
             st.download_button("Export waste calculation", out.to_csv(index=False), "waste.csv", "text/csv")
         except (ValueError, TypeError, KeyError) as exc:
             st.error(str(exc))
@@ -482,7 +482,7 @@ def main():
                                   ("Transport", item["transport_kg"])]:
                 parts.append({"Product": name, "Stage": stage, "kg CO₂e per tile": amount / batch})
         fig = px.bar(pd.DataFrame(parts), x="Product", y="kg CO₂e per tile", color="Stage")
-        st.plotly_chart(chart_layout(fig), theme=None, use_container_width=True)
+        st.plotly_chart(chart_layout(fig), theme=None, width="stretch")
         st.caption("Assumes equivalent tile performance and service life. Use and end of life are excluded.")
 
     pages = {
