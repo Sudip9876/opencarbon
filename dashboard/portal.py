@@ -1,5 +1,6 @@
 """Workspace portal for OpenCarbon."""
 import io
+import math
 import os
 import re
 import sqlite3
@@ -9,6 +10,7 @@ import plotly.express as px
 import streamlit as st
 
 from src.inventory import ACTIVITY_SPECS, calculate_inventory, apply_factor_register
+from src.exports import spreadsheet_csv
 from src.portal_store import WorkspaceStore
 from src.waste_accounting import WASTE_FACTORS, calculate_waste
 from src.product_footprint import product_footprint
@@ -35,12 +37,13 @@ def drive_database():
 
 
 def open_store():
+    demo_only = os.environ.get("OPENCARBON_DEMO", "").lower() == "true"
     try:
-        auth_configured = bool(st.secrets.get("auth"))
+        auth_configured = not demo_only and bool(st.secrets.get("auth"))
     except (FileNotFoundError, KeyError):
         auth_configured = False
     try:
-        drive_configured = bool(st.secrets.get("google_drive"))
+        drive_configured = not demo_only and bool(st.secrets.get("google_drive"))
     except (FileNotFoundError, KeyError):
         drive_configured = False
     if drive_configured and not auth_configured:
@@ -195,6 +198,8 @@ def main():
                      "Your carbon accounting overview for the selected reporting period.")
         if profile.get("demo"):
             st.info("Fictional example workspace. Create a company in Company settings to use your own data.")
+        if not result.empty and (result["factor_status"] == "Illustrative").any():
+            st.warning("This inventory uses illustrative factors. Review Emission factors before external disclosure.")
         if result.empty:
             st.info("Add activity records to calculate your first inventory.")
             return
@@ -312,7 +317,7 @@ def main():
                 activity = row["activity"]
                 source, year = str(row["source"]).strip(), str(row["year"]).strip()
                 factor = row["factor"]
-                if pd.isna(factor) or not __import__('math').isfinite(factor) or factor < 0 or not source or not year:
+                if pd.isna(factor) or not math.isfinite(factor) or factor < 0 or not source or not year:
                     st.error("Each factor needs a nonnegative value, source and year.")
                     return
                 if (factor != ACTIVITY_SPECS[activity]["factor"] or source != "Illustrative default"
@@ -403,9 +408,9 @@ def main():
         report.insert(0, "company", profile["name"])
         report.insert(1, "reporting_period", profile["period"])
         st.dataframe(report, hide_index=True, width="stretch")
-        st.download_button("Download scope summary (CSV)", report.to_csv(index=False),
+        st.download_button("Download scope summary (CSV)", spreadsheet_csv(report),
                            "scope-summary.csv", "text/csv")
-        st.download_button("Download activity and factor detail (CSV)", result.to_csv(index=False),
+        st.download_button("Download activity and factor detail (CSV)", spreadsheet_csv(result),
                            "inventory-detail.csv", "text/csv")
         from reportlab.lib.pagesizes import A4
         from reportlab.pdfgen import canvas
@@ -422,6 +427,7 @@ def main():
         lines += [f"{scope}: {totals[scope] / 1000:,.2f} tCO2e" if scope in totals else
                   f"{scope}: no records" for scope in SCOPE_COLORS]
         lines += ["", "Scope 2: location based. Scope 3: entered categories only.",
+                  f"Illustrative factor rows: {int((result['factor_status'] == 'Illustrative').sum())}",
                   "Review factor sources and exclusions before disclosure.",
                   "See the activity detail CSV for factor provenance."]
         for i, line in enumerate(lines):
@@ -431,6 +437,31 @@ def main():
         st.markdown("**Method:** quantity × factor, in kg CO₂e, divided by 1,000 for tonnes. "
                     "Scope 2 is location based; Scope 3 covers entered categories only. "
                     "Refrigerants, process emissions and other unentered sources are excluded.")
+
+    def client_review():
+        show_heading("Client handover", "Inventory review", "Prepare a review for the selected company and reporting period.")
+        st.write(f"**{profile['name']}** · {profile['period']} · {profile['boundary']}")
+        if result.empty:
+            st.warning("No activity records have been entered.")
+            return
+        illustrative = int((result["factor_status"] == "Illustrative").sum())
+        a, b, c = st.columns(3)
+        a.metric("Activity rows", len(result))
+        b.metric("Illustrative rows", illustrative)
+        c.metric("Scopes with records", len(totals))
+        if illustrative:
+            st.warning("Replace illustrative factors with appropriate sourced values where required.")
+        st.caption("Coverage checks only the records entered. This review does not certify completeness or compliance.")
+        checklist = [
+            "Confirm the reporting period and organisational boundary",
+            "Reconcile activity quantities against source documents",
+            "Check factor geography, year, units and GWP basis",
+            "Document omitted sources and Scope 3 categories",
+            "Obtain a qualified reviewer’s sign-off before disclosure",
+        ]
+        for index, label in enumerate(checklist):
+            st.checkbox(label, key=f"review_{workspace}_{index}")
+        st.caption("Checklist selections are session-only. Record formal approval in your own review system.")
 
     def access():
         show_heading("Governance", "Access & activity log", "Manage workspace access and review recorded changes.")
@@ -530,6 +561,7 @@ def main():
         "Governance": [
             st.Page(factors, title="Emission factors", icon=":material/fact_check:"),
             st.Page(reports, title="Reports & exports", icon=":material/download:"),
+            st.Page(client_review, title="Client review checklist", icon=":material/checklist:"),
             st.Page(access, title="Access & activity log", icon=":material/manage_accounts:"),
         ],
     }

@@ -1,5 +1,24 @@
 # OpenCarbon
 
+## Client pilot demo
+
+On Windows, double-click `START-DEMO.bat` and open
+http://127.0.0.1:8502. The launcher forces isolated, in-memory demo mode.
+Use fictional data only. Follow [the installation guide](client-kit/INSTALLATION.md)
+for the walkthrough and [deployment guide](client-kit/DEPLOYMENT.md) for
+authenticated shared storage.
+
+The **Client review checklist** flags illustrative factors and records the
+human checks needed before disclosure. Its selections are session-only.
+Reports require independent review and do not provide certification.
+
+The [sales playbook](client-kit/SALES-PLAYBOOK.md), [support terms draft](client-kit/SUPPORT-TERMS-DRAFT.md)
+and [sales brochure](client-kit/sales-page.html) support a scoped pilot.
+Replace the brochure's contact placeholder before publishing.
+
+Create a source handover archive with `python tools/package_release.py`.
+The script uses an explicit file allowlist and excludes local databases and secrets.
+
 A workspace based carbon accounting portal for companies of different sizes. Start with the three fictional workspaces in demo mode, or create a company profile and enter your own activity data.
 
 ## Run locally
