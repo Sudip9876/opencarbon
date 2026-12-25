@@ -51,3 +51,33 @@ def calculate_inventory(frame: pd.DataFrame) -> pd.DataFrame:
     data["emissions_kgco2e"] = data["quantity"] * data["factor_kgco2e_per_unit"]
     data["factor_status"] = "PROVISIONAL · illustrative"
     return data
+
+import math
+
+
+def apply_factor_register(result: pd.DataFrame, factors: dict) -> pd.DataFrame:
+    """Apply validated, user-supplied factors without losing their provenance."""
+    if result.empty:
+        return result.copy()
+    if not isinstance(factors, dict):
+        raise ValueError("Factor register must be a mapping")
+    for activity, entry in factors.items():
+        if activity not in ACTIVITY_SPECS or not isinstance(entry, dict):
+            raise ValueError("Factor register contains an unsupported activity")
+        value = entry.get("factor")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{activity} requires a finite nonnegative factor")
+        for field in ("source", "year"):
+            text = entry.get(field)
+            if not isinstance(text, str) or not text.strip() or text.strip() in ("Illustrative default", "Unspecified"):
+                raise ValueError(f"{activity} requires a documented {field}")
+    output = result.copy()
+    output["factor_source"] = output["activity"].map(lambda a: factors.get(a, {}).get("source", "Illustrative default"))
+    output["factor_year"] = output["activity"].map(lambda a: factors.get(a, {}).get("year", "Unspecified"))
+    output["factor_kgco2e_per_unit"] = output["activity"].map(
+        lambda a: factors.get(a, {}).get("factor", ACTIVITY_SPECS[a]["factor"]))
+    output["emissions_kgco2e"] = output["quantity"] * output["factor_kgco2e_per_unit"]
+    if not np.isfinite(output["emissions_kgco2e"]).all():
+        raise ValueError("Calculated emissions exceed the supported numeric range")
+    output["factor_status"] = output["activity"].map(lambda a: "User supplied" if a in factors else "Illustrative")
+    return output
