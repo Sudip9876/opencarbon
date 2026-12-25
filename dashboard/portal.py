@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.inventory import ACTIVITY_SPECS, calculate_inventory
+from src.inventory import ACTIVITY_SPECS, calculate_inventory, apply_factor_register
 from src.portal_store import WorkspaceStore
 from src.waste_accounting import WASTE_FACTORS, calculate_waste
 from src.product_footprint import product_footprint
@@ -178,15 +178,11 @@ def main():
     raw = records(data["activities"])
     result = calculate_inventory(raw) if not raw.empty else pd.DataFrame()
     if not result.empty:
-        result["factor_source"] = result["activity"].map(
-            lambda a: data["factors"].get(a, {}).get("source", "Illustrative default"))
-        result["factor_year"] = result["activity"].map(
-            lambda a: data["factors"].get(a, {}).get("year", "Unspecified"))
-        result["factor_kgco2e_per_unit"] = result["activity"].map(
-            lambda a: data["factors"].get(a, {}).get("factor", ACTIVITY_SPECS[a]["factor"]))
-        result["emissions_kgco2e"] = result["quantity"] * result["factor_kgco2e_per_unit"]
-        result["factor_status"] = result["activity"].map(
-            lambda a: "User supplied" if a in data["factors"] else "Illustrative")
+        try:
+            result = apply_factor_register(result, data["factors"])
+        except ValueError as exc:
+            st.error(f"Invalid saved factor register. Ask the workspace owner to review it. {exc}")
+            result = pd.DataFrame()
     summary = scope_summary(result)
     totals = dict(zip(summary["scope"], summary["emissions_kgco2e"]))
     total = sum(totals.values())
@@ -316,7 +312,7 @@ def main():
                 activity = row["activity"]
                 source, year = str(row["source"]).strip(), str(row["year"]).strip()
                 factor = row["factor"]
-                if pd.isna(factor) or factor < 0 or not source or not year:
+                if pd.isna(factor) or not __import__('math').isfinite(factor) or factor < 0 or not source or not year:
                     st.error("Each factor needs a nonnegative value, source and year.")
                     return
                 if (factor != ACTIVITY_SPECS[activity]["factor"] or source != "Illustrative default"
