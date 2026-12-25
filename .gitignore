@@ -8,3 +8,7 @@ __pycache__/
 *.db
 .streamlit/drive_credentials.toml
 *client_secret*.json
+release/
+.env
+.env.*
+!.env.example

@@ -1,0 +1,14 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.*
+.streamlit/secrets.toml
+.streamlit/drive_credentials.toml
+*client_secret*.json
+*.sqlite
+*.sqlite3
+*.db
+release
